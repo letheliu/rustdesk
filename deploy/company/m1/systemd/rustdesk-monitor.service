@@ -1,0 +1,6 @@
+[Unit]
+Description=RustDesk health monitor
+
+[Service]
+Type=oneshot
+ExecStart=/opt/rustdesk/deploy/company/m1/monitor.sh
