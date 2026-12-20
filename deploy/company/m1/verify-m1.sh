@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+[[ -f ./.env ]] || { echo "缺少 .env，请先运行 ./init-env.sh" >&2; exit 1; }
 set -a; . ./.env; set +a
+: "${DATA_DIR:?DATA_DIR 未在 .env 中设置}"
 
 fail=0
 for c in hbbs hbbr; do
@@ -13,15 +15,17 @@ for c in hbbs hbbr; do
   fi
 done
 
+listen_tcp=$(ss -ltn | awk 'NR>1 {print $4}')
 for p in 21115 21116 21117; do
-  if ss -ltn | awk '{print $4}' | grep -qE "[:.]${p}\$"; then
+  if grep -qE "[:.]${p}\$" <<<"${listen_tcp}"; then
     echo "PASS: ${p}/tcp 监听中"
   else
     echo "FAIL: ${p}/tcp 未监听"; fail=1
   fi
 done
 
-if ss -lun | awk '{print $4}' | grep -qE "[:.]21116\$"; then
+listen_udp=$(ss -lun | awk 'NR>1 {print $4}')
+if grep -qE "[:.]21116\$" <<<"${listen_udp}"; then
   echo "PASS: 21116/udp 监听中"
 else
   echo "FAIL: 21116/udp 未监听"; fail=1
