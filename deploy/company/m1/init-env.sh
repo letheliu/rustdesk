@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-domain=""; email=""; data_dir="/opt/rustdesk/data"; backup_dir="/var/backups/rustdesk"
+domain=""; email=""; data_dir="/var/lib/rustdesk/data"; backup_dir="/var/backups/rustdesk"
 api_port="8080"; webhook=""; force=0
 
 while [[ $# -gt 0 ]]; do

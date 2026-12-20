@@ -33,10 +33,13 @@ check "nginx 可用" nginx -v
 check "certbot 可用" certbot --version
 check "ss 可用" ss --version
 
+# 只预检 hbbs/hbbr 的端口：80/443 由 nginx 持有（Ubuntu 装完 nginx 即自启默认站点占住 80），
+# 交给 certbot.sh 与 render-nginx.sh 接管，不在这里判断占用
 listen_tcp=$(ss -ltn | awk 'NR>1 {print $4}')
-for p in 80 443 21115 21116 21117; do
+for p in 21115 21116 21117; do
   if grep -qE "[:.]${p}\$" <<<"${listen_tcp}"; then
     echo "FAIL: 端口 ${p}/tcp 已被占用"; fail=1
+    ss -ltnp 2>/dev/null | awk -v p="${p}" 'NR==1 || $4 ~ ("[:.]" p "$")' || true
   else
     echo "PASS: 端口 ${p}/tcp 空闲"
   fi
@@ -45,6 +48,7 @@ done
 listen_udp=$(ss -lun | awk 'NR>1 {print $4}')
 if grep -qE "[:.]21116\$" <<<"${listen_udp}"; then
   echo "FAIL: 端口 21116/udp 已被占用"; fail=1
+  ss -lunp 2>/dev/null | awk 'NR==1 || $4 ~ /[:.]21116$/' || true
 else
   echo "PASS: 端口 21116/udp 空闲"
 fi

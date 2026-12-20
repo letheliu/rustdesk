@@ -52,7 +52,7 @@ if [[ "${raw_err}" =~ ^[0-9]+$ ]]; then
 fi
 [[ "${hbbs_err}" -le "${HBBS_LOG_ERROR_MAX}" ]] || problems+=("hbbs 近 10 分钟注册失败/打洞异常日志 ${hbbs_err} 行 > ${HBBS_LOG_ERROR_MAX}")
 
-iface=$(ip route show default 2>/dev/null | awk '{print $5; exit}' || true)
+iface=$(ip route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}' || true)
 rx_kbps=-1; tx_kbps=-1
 rx1=$(awk -v i="${iface}:" '$1==i {print $2}' /proc/net/dev 2>/dev/null || true)
 tx1=$(awk -v i="${iface}:" '$1==i {print $10}' /proc/net/dev 2>/dev/null || true)

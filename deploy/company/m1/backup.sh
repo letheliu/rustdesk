@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 set -a; . ./.env; set +a
+umask 077
 
 mkdir -p "${BACKUP_DIR}"
 ts=$(date +%Y%m%d-%H%M%S)
