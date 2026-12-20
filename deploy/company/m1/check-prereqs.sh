@@ -33,22 +33,24 @@ check "nginx 可用" nginx -v
 check "certbot 可用" certbot --version
 check "ss 可用" ss --version
 
-for p in 21115 21116 21117 443; do
-  if ss -ltn | awk '{print $4}' | grep -qE "[:.]${p}\$"; then
+listen_tcp=$(ss -ltn | awk 'NR>1 {print $4}')
+for p in 80 443 21115 21116 21117; do
+  if grep -qE "[:.]${p}\$" <<<"${listen_tcp}"; then
     echo "FAIL: 端口 ${p}/tcp 已被占用"; fail=1
   else
     echo "PASS: 端口 ${p}/tcp 空闲"
   fi
 done
 
-if ss -lun | awk '{print $4}' | grep -qE "[:.]21116\$"; then
+listen_udp=$(ss -lun | awk 'NR>1 {print $4}')
+if grep -qE "[:.]21116\$" <<<"${listen_udp}"; then
   echo "FAIL: 端口 21116/udp 已被占用"; fail=1
 else
   echo "PASS: 端口 21116/udp 空闲"
 fi
 
-resolved=$(getent ahostsv4 "${RD_DOMAIN}" | awk '{print $1}' | sort -u)
-pub_ip=$(curl -fsS -m 5 https://api.ipify.org 2>/dev/null || curl -fsS -m 5 https://ifconfig.me/ip 2>/dev/null || true)
+resolved=$(getent ahostsv4 "${RD_DOMAIN}" 2>/dev/null | awk '{print $1}' | sort -u || true)
+pub_ip=$(curl -4 -fsS -m 5 https://api.ipify.org 2>/dev/null || curl -4 -fsS -m 5 https://ifconfig.me/ip 2>/dev/null || true)
 if [[ -n "${pub_ip}" ]] && grep -qx "${pub_ip}" <<<"${resolved}"; then
   echo "PASS: 域名 ${RD_DOMAIN} 解析到本机公网 IP ${pub_ip}"
 else
@@ -56,8 +58,11 @@ else
   fail=1
 fi
 
-avail_kb=$(df -Pk "$(dirname "${DATA_DIR}")" | awk 'NR==2 {print $4}')
-if [[ "${avail_kb}" -lt 1048576 ]]; then
+data_parent=$(dirname "${DATA_DIR}")
+avail_kb=$(df -Pk "${data_parent}" 2>/dev/null | awk 'NR==2 {print $4}' || true)
+if [[ -z "${avail_kb}" ]]; then
+  echo "FAIL: 无法读取 ${data_parent} 所在分区的可用空间"; fail=1
+elif [[ "${avail_kb}" -lt 1048576 ]]; then
   echo "FAIL: 数据目录所在分区可用空间不足 1 GiB"; fail=1
 else
   echo "PASS: 磁盘可用空间 ${avail_kb} KiB"
