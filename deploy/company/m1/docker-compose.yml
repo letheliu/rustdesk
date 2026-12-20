@@ -1,0 +1,28 @@
+services:
+  hbbs:
+    image: ${RUSTDESK_SERVER_IMAGE}
+    container_name: hbbs
+    command: hbbs -r ${RD_DOMAIN}
+    network_mode: host
+    volumes:
+      - ${DATA_DIR}:/root
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  hbbr:
+    image: ${RUSTDESK_SERVER_IMAGE}
+    container_name: hbbr
+    command: hbbr
+    network_mode: host
+    volumes:
+      - ${DATA_DIR}:/root
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
