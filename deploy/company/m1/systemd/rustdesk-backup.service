@@ -1,0 +1,6 @@
+[Unit]
+Description=RustDesk data backup
+
+[Service]
+Type=oneshot
+ExecStart=/opt/rustdesk/deploy/company/m1/backup.sh
