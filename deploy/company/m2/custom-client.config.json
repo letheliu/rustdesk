@@ -1,0 +1,16 @@
+{
+  "app-name": "HHJC Desk",
+  "override-settings": {
+    "custom-rendezvous-server": "desk.zoomer.top",
+    "key": "__HBBS_KEY__",
+    "api-server": "https://desk.zoomer.top",
+    "enable-udp-punch": "Y",
+    "enable-tcp-punch": "Y",
+    "enable-ipv6-punch": "N",
+    "direct-server": "N",
+    "enable-lan-discovery": "N",
+    "disable-change-id": "Y",
+    "enable-check-update": "N",
+    "allow-auto-update": "N"
+  }
+}
