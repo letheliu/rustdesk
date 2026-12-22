@@ -11,6 +11,8 @@
 | `tools/sign_custom_client.py` | 签名配置生成 `custom.txt`（`base64(sig‖payload)`）并自校验 |
 | `tools/test_sign_custom_client.py` | 签名工具单测 |
 | `tools/extract_company_workflow.py` | 从上游 `flutter-build.yml` 抽 Windows 作业，生成 `.github/workflows/company-m2-windows.yml` |
+| `tools/patch_printer_adapter.py` | 构建期把预编译 `printer_driver_adapter.dll` 内置的上游公钥换成 fork 公钥（见第 4 节） |
+| `tools/test_patch_printer_adapter.py` | 上述补丁工具单测 |
 | `tools/mock_enroll_server.py` | 本地 `POST /api/enroll` 接收器（M3 前的验收用） |
 | `install/Install-HHJCDesk.ps1` | 静默安装 + 锁定校验 + 设随机密码 + 取 ID + enroll |
 | `acceptance-report.md` | 真机验收记录（SEC-02/03/04/05 证据） |
@@ -87,6 +89,7 @@ git push origin company/m2-client
 - workflow 只建 Windows x64 一个平台；`env` 里 `UPLOAD_ARTIFACT: "true"`、`PUBLISH_UPDATE_METADATA: "false"`、`SIGN_BASE_URL: "-2"` 让上游的签名 / 发布步骤全部跳过（本机无 Authenticode 证书）。
 - **品牌名必须在构建期写死**（`custom.txt` 的 `app-name` 只改运行时显示）：注入步骤把 `./rustdesk/rustdesk.exe` 改名为 `HHJCDesk.exe`，`Build msi` 用 `preprocess.py --arp -d ../../rustdesk --app-name HHJCDesk` 打 MSI。因此安装后是：安装目录 `C:\Program Files\HHJCDesk\`、exe `HHJCDesk.exe`、服务名 `HHJCDesk`、注册表 `HKLM\Software\HHJCDesk\InstallState\HHJCDesk`、配置目录 `%APPDATA%\HHJCDesk\`。这两处名字必须与 `custom-client.config.json` 的 `app-name` 完全一致，否则运行时找不到安装状态（`--option` / `--password` / `--set-id` 会报 `Installation and administrative privileges required!`）。
 - 构建前会自动下载 `https://desk.zoomer.top/downloads/custom-client.txt`、核对 SHA-256 后复制到 `./rustdesk/custom.txt`，随 MSI 安装到程序目录。
+- 上游预编译的 `printer_driver_adapter.dll` 自己也读 exe 同目录的 `custom.txt`，但用的是写死在 DLL 里的上游公钥；验签失败时它会 `exit(3)` 直接杀掉 `--server` 进程（官方 1.5.5 放一个乱码 `custom.txt` 也复现）。构建里的 `Align printer driver adapter custom client key` 步骤调用 `patch_printer_adapter.py`，把 DLL 里的 44 字节公钥替换成 `src/common.rs` 的 `const KEY`；换密钥时无需改这一步，重新生成 workflow 即可。
 - 上游的更新模板（`Build pre-built MSI template` / `Upload unsigned msi template`）、自解压安装包（`Build self-extracted executable`）与 `Publish Release` 步骤在本 workflow 里固定 `if: ${{ false }}`：M2 只交付 MSI 产物。
 - 查看与等待：`gh run list -R letheliu/rustdesk --branch company/m2-client`，`gh run watch -R letheliu/rustdesk <run-id> --exit-status`。首次构建约 30–60 分钟（含 vcpkg 编译）。
 - 如果 fork 的 Actions 未启用：在 <https://github.com/letheliu/rustdesk/actions> 点启用，再推一个空提交触发（`git commit --allow-empty -m "ops(m2): trigger company m2 windows build" && git push`）。
@@ -121,6 +124,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File Install-HHJCDesk.ps1 `
 - 品牌化只覆盖服务名 / 注册表 / 安装目录 / exe 名 / 界面显示名；图标与安装包文件名保持上游约定（安装包文件名仍是 `rustdesk-1.5.5-x86_64.msi`），且不再装入 `C:\Program Files\RustDesk`。
 - 应用名 `HHJCDesk` 无空格（上游 `preprocess.py` 以 `shell=True` 无引号调用 `<app-name>.exe`，带空格会构建失败）；安装目录为 `C:\Program Files\HHJCDesk\`，与已装官方 RustDesk 互不覆盖。
 - 服务端 hbbs Key 泄露的处置不在本目录（见 M1 手册）。
+- 上游缺陷：安装目录里的 `custom.txt` 若是可读 UTF-8 但验签不通过（乱码、空文件、被篡改），`printer_driver_adapter.dll` 会让 `--server` 以退出码 3 静默退出（服务每 300ms 重建，看起来像服务起不来）。恢复正确 `custom.txt` 或重装 MSI 即可；此行为不属于本公司品牌构建引入。
 
 ## 7. 排障
 

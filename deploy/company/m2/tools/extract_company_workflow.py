@@ -97,6 +97,16 @@ def main() -> int:
         flags=re.S,
     )
 
+    # The prebuilt printer adapter DLL verifies custom.txt with its own baked-in
+    # upstream key and exits the process (code 3) when that fails, so align it
+    # with the fork's key before the msi is packaged.
+    patch_adapter = """      - name: Align printer driver adapter custom client key
+        shell: pwsh
+        run: |
+          python deploy/company/m2/tools/patch_printer_adapter.py --dll ./rustdesk/printer_driver_adapter.dll
+
+"""
+
     inject = f"""      - name: Inject signed custom client config
         shell: pwsh
         run: |
@@ -113,7 +123,7 @@ def main() -> int:
     marker = "      - name: Run the Rust tests\n"
     if marker not in win_text:
         raise SystemExit("marker not found: Run the Rust tests")
-    win_text = win_text.replace(marker, inject + marker, 1)
+    win_text = win_text.replace(marker, patch_adapter + inject + marker, 1)
 
     # The MSI must be built under the branded app name: registry keys, service
     # name, install dir and exe name all derive from it at build time. The

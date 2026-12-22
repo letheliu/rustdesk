@@ -317,6 +317,11 @@ jobs:
               Write-Host "Ingore the printer driver error."
           }
 
+      - name: Align printer driver adapter custom client key
+        shell: pwsh
+        run: |
+          python deploy/company/m2/tools/patch_printer_adapter.py --dll ./rustdesk/printer_driver_adapter.dll
+
       - name: Inject signed custom client config
         shell: pwsh
         run: |
