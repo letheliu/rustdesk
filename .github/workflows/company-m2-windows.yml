@@ -321,11 +321,12 @@ jobs:
         shell: pwsh
         run: |
           $url = "https://desk.zoomer.top/downloads/custom-client.txt"
-          $expected = "725e6ffd6d6553e781fba2cac129bbf3d0e457faecd70a61a45db909030b3855"
+          $expected = "cdb2ae803ea0263b9bf956b484113d631fb48cb2ef5cf651c7a401422ab1a2ff"
           Invoke-WebRequest -Uri $url -OutFile custom-client.txt
           $actual = (Get-FileHash custom-client.txt -Algorithm SHA256).Hash.ToLower()
           if ($actual -ne $expected) { throw "custom-client.txt: SHA-256 mismatch ($actual)" }
           Copy-Item custom-client.txt ./rustdesk/custom.txt
+          Rename-Item -Path ./rustdesk/rustdesk.exe -NewName HHJCDesk.exe
           Write-Host "Injected custom.txt ($actual)"
 
       - name: Run the Rust tests
@@ -421,7 +422,7 @@ jobs:
 
       - name: Build self-extracted executable
         shell: bash
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ false }}
         run: |
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
@@ -463,7 +464,7 @@ jobs:
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |
           pushd ./res/msi
-          python preprocess.py --arp -d ../../rustdesk
+          python preprocess.py --arp -d ../../rustdesk --app-name HHJCDesk
           msbuild Package/Package.wixproj -p:BuildProjectReferences=false -p:Configuration=Release -p:Platform=$env:MSI_PLATFORM /p:TargetVersion=Windows10
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
@@ -488,7 +489,7 @@ jobs:
         # Building the arm64 template on the native arm64 runner makes the ARM
         # package available: the build agents are x64 and cannot run
         # preprocess.py against an ARM exe.
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ false }}
         run: |
           git checkout -- res/msi
           cp -r ./rustdesk ./rustdesk-msi-template
@@ -532,7 +533,7 @@ jobs:
           }
 
       - name: Upload unsigned msi template
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: ${{ false }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: rustdesk-unsigned-msi-template-${{ matrix.job.arch }}
@@ -567,16 +568,9 @@ jobs:
           path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
           if-no-files-found: error
 
-      - name: Upload HHJC Desk EXE
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: hhjc-desk-windows-x64-exe
-          path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
-          if-no-files-found: error
-
       - name: Publish Release
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
-        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
+        if: ${{ false }}
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}

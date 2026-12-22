@@ -1,5 +1,5 @@
 {
-  "app-name": "HHJC Desk",
+  "app-name": "HHJCDesk",
   "override-settings": {
     "custom-rendezvous-server": "desk.zoomer.top",
     "key": "__HBBS_KEY__",

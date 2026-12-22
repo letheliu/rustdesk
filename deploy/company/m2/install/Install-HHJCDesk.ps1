@@ -20,9 +20,9 @@ $ErrorActionPreference = 'Stop'
 
 $ExpectedServer = 'desk.zoomer.top'
 $ExpectedApi = 'https://desk.zoomer.top'
-$InstallDir = Join-Path $env:ProgramFiles 'RustDesk'
-$Exe = Join-Path $InstallDir 'rustdesk.exe'
-$ServiceName = 'HHJC Desk'
+$InstallDir = Join-Path $env:ProgramFiles 'HHJCDesk'
+$Exe = Join-Path $InstallDir 'HHJCDesk.exe'
+$ServiceName = 'HHJCDesk'
 
 function Fail([string]$Message) {
     Write-Host "ERROR: $Message"

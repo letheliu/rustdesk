@@ -13,6 +13,24 @@ SOURCE = Path(".github/workflows/flutter-build.yml")
 TARGET = Path(".github/workflows/company-m2-windows.yml")
 UPLOAD_ARTIFACT = "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"
 DOWNLOAD_ARTIFACT = "actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c"
+APP_NAME = "HHJCDesk"
+
+
+def disable_step(text: str, name: str) -> str:
+    marker = f"      - name: {name}\n"
+    i = text.find(marker)
+    if i < 0:
+        raise SystemExit(f"step not found: {name}")
+    j = text.find("\n      - name: ", i + len(marker))
+    if j < 0:
+        j = len(text)
+    block = text[i:j]
+    new_block, n = re.subn(
+        r"(?m)^        if: .*$", "        if: ${{ false }}", block, count=1
+    )
+    if n != 1:
+        raise SystemExit(f"step has no condition to disable: {name}")
+    return text[:i] + new_block + text[j:]
 
 
 def main() -> int:
@@ -88,6 +106,7 @@ def main() -> int:
           $actual = (Get-FileHash custom-client.txt -Algorithm SHA256).Hash.ToLower()
           if ($actual -ne $expected) {{ throw "custom-client.txt: SHA-256 mismatch ($actual)" }}
           Copy-Item custom-client.txt ./rustdesk/custom.txt
+          Rename-Item -Path ./rustdesk/rustdesk.exe -NewName {APP_NAME}.exe
           Write-Host "Injected custom.txt ($actual)"
 
 """
@@ -96,6 +115,24 @@ def main() -> int:
         raise SystemExit("marker not found: Run the Rust tests")
     win_text = win_text.replace(marker, inject + marker, 1)
 
+    # The MSI must be built under the branded app name: registry keys, service
+    # name, install dir and exe name all derive from it at build time.
+    msi_cmd = "python preprocess.py --arp -d ../../rustdesk\n"
+    if msi_cmd not in win_text:
+        raise SystemExit("marker not found: preprocess.py --arp -d ../../rustdesk")
+    win_text = win_text.replace(
+        msi_cmd, f"python preprocess.py --arp -d ../../rustdesk --app-name {APP_NAME}\n", 1
+    )
+
+    # Update-template and self-extracted-exe paths assume an exe named
+    # rustdesk.exe; M2 delivers the branded MSI only.
+    for step in (
+        "Build pre-built MSI template",
+        "Upload unsigned msi template",
+        "Build self-extracted executable",
+    ):
+        win_text = disable_step(win_text, step)
+
     upload = f"""      - name: Upload HHJC Desk MSI
         uses: {UPLOAD_ARTIFACT} # v7.0.1
         with:
@@ -103,18 +140,19 @@ def main() -> int:
           path: ./SignOutput/rustdesk-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.msi
           if-no-files-found: error
 
-      - name: Upload HHJC Desk EXE
-        uses: {UPLOAD_ARTIFACT} # v7.0.1
-        with:
-          name: hhjc-desk-windows-x64-exe
-          path: ./SignOutput/rustdesk-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe
-          if-no-files-found: error
-
 """
     marker = "      - name: Publish Release\n"
     if marker not in win_text:
         raise SystemExit("marker not found: Publish Release")
     win_text = win_text.replace(marker, upload + marker, 1)
+
+    # The release step needs a pushed tag; the fork only produces artifacts.
+    publish_cond = (
+        "        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'\n"
+    )
+    if publish_cond not in win_text:
+        raise SystemExit("Publish Release condition not found")
+    win_text = win_text.replace(publish_cond, "        if: ${{ false }}\n", 1)
 
     header = """name: Company M2 Windows Build
 
