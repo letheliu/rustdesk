@@ -463,6 +463,7 @@ jobs:
         # is x64 / ARM64; the produced Package.msi is globbed since its bin/<platform>/ dir varies.
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |
+          New-Item -ItemType Directory -Force -Path ./SignOutput | Out-Null
           pushd ./res/msi
           python preprocess.py --arp -d ../../rustdesk --app-name HHJCDesk
           msbuild Package/Package.wixproj -p:BuildProjectReferences=false -p:Configuration=Release -p:Platform=$env:MSI_PLATFORM /p:TargetVersion=Windows10

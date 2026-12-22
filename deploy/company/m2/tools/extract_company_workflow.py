@@ -116,12 +116,21 @@ def main() -> int:
     win_text = win_text.replace(marker, inject + marker, 1)
 
     # The MSI must be built under the branded app name: registry keys, service
-    # name, install dir and exe name all derive from it at build time.
-    msi_cmd = "python preprocess.py --arp -d ../../rustdesk\n"
+    # name, install dir and exe name all derive from it at build time. The
+    # self-extracted-exe step that used to create ./SignOutput is disabled, so
+    # create it here before the msi is moved into it.
+    msi_cmd = (
+        "          pushd ./res/msi\n"
+        "          python preprocess.py --arp -d ../../rustdesk\n"
+    )
     if msi_cmd not in win_text:
-        raise SystemExit("marker not found: preprocess.py --arp -d ../../rustdesk")
+        raise SystemExit("marker not found: Build msi preprocess command")
     win_text = win_text.replace(
-        msi_cmd, f"python preprocess.py --arp -d ../../rustdesk --app-name {APP_NAME}\n", 1
+        msi_cmd,
+        "          New-Item -ItemType Directory -Force -Path ./SignOutput | Out-Null\n"
+        "          pushd ./res/msi\n"
+        f"          python preprocess.py --arp -d ../../rustdesk --app-name {APP_NAME}\n",
+        1,
     )
 
     # Update-template and self-extracted-exe paths assume an exe named
