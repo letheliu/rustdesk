@@ -23,10 +23,23 @@ import java.util.Map;
 
 public final class AdminCli {
     private static final int BCRYPT_STRENGTH = 12;
+    private static final List<String> COMMANDS = List.of(
+            "create-employee", "reset-password", "create-enroll-token", "revoke-enroll-tokens",
+            "grant", "revoke", "list-devices");
 
     private AdminCli() {}
 
     public static int run(String[] args, InputStream in, PrintStream out) {
+        int start = args.length > 0 && "admin".equals(args[0]) ? 1 : 0;
+        if (args.length <= start) {
+            usage(out);
+            return 2;
+        }
+        if (!COMMANDS.contains(args[start])) {
+            out.println("error: unknown command " + args[start]);
+            usage(out);
+            return 2;
+        }
         String url = env("HHJC_DB_URL", "jdbc:postgresql://127.0.0.1:5433/hhjc");
         String user = env("HHJC_DB_USER", "hhjc");
         String password = env("HHJC_DB_PASSWORD", "");

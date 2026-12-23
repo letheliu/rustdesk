@@ -123,4 +123,20 @@ class AdminCliTest extends ApiTestBase {
         assertEquals(2, admin("nope"));
         assertFalse(output().isEmpty());
     }
+
+    @Test
+    void bareAdminPrintsUsageWithoutDatabase() throws Exception {
+        int code = AdminCli.run(new String[]{"admin"}, new ByteArrayInputStream(new byte[0]), out);
+        assertEquals(2, code);
+        assertTrue(output().contains("usage: hhjc-api admin <command>"));
+        assertFalse(output().contains("error:"));
+    }
+
+    @Test
+    void unknownCommandBeforeDatabaseExitsTwo() throws Exception {
+        int code = AdminCli.run(new String[]{"admin", "nope"}, new ByteArrayInputStream(new byte[0]), out);
+        assertEquals(2, code);
+        assertTrue(output().contains("error: unknown command nope"));
+        assertTrue(output().contains("usage: hhjc-api admin <command>"));
+    }
 }
