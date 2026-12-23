@@ -1,0 +1,6 @@
+[Unit]
+Description=HHJC API PostgreSQL backup
+
+[Service]
+Type=oneshot
+ExecStart=/opt/rustdesk/deploy/company/m3/backup-db.sh

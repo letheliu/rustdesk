@@ -1,0 +1,9 @@
+[Unit]
+Description=Run HHJC API PostgreSQL backup daily
+
+[Timer]
+OnCalendar=*-*-* 03:47:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

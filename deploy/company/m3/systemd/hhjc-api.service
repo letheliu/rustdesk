@@ -1,0 +1,20 @@
+[Unit]
+Description=HHJC Desk API
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hhjc
+Group=hhjc
+EnvironmentFile=/opt/rustdesk/deploy/company/m3/.env
+ExecStart=/usr/bin/java -Xms64m -Xmx256m -jar /opt/rustdesk/deploy/company/m3/hhjc-api.jar
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
