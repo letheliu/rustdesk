@@ -59,6 +59,21 @@ class AuditTest extends ApiTestBase {
     }
 
     @Test
+    void oversizedNoteDetailIsTruncated() throws Exception {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", DEVICE);
+        m.put("nonce", "nonce-big");
+        m.put("note", "a".repeat(10000));
+        mvc.perform(post("/api/audit/conn").contentType(MediaType.APPLICATION_JSON)
+                        .content(Jsons.write(mapper, m)))
+                .andExpect(status().isOk())
+                .andExpect(content().string(""));
+        long len = jdbc.sql("SELECT LENGTH(detail) FROM audit_log WHERE nonce = 'nonce-big'")
+                .query(Long.class).single();
+        assertTrue(len <= 4096);
+    }
+
+    @Test
     void nonceIsDeduplicated() throws Exception {
         for (int i = 0; i < 2; i++) {
             mvc.perform(post("/api/audit/conn").contentType(MediaType.APPLICATION_JSON)

@@ -1,9 +1,11 @@
 package com.hhjc.api;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -14,6 +16,23 @@ class PingTest extends ApiTestBase {
         mvc.perform(get("/api/ping"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ok").value(true));
+    }
+
+    @Test
+    void wrongMethodReturns405WithJsonError() throws Exception {
+        mvc.perform(get("/api/login"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.error").value("请求方法不支持"));
+        mvc.perform(post("/api/ping"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.error").value("请求方法不支持"));
+    }
+
+    @Test
+    void unsupportedMediaTypeReturns415WithJsonError() throws Exception {
+        mvc.perform(post("/api/audit/conn").contentType(MediaType.TEXT_PLAIN).content("x"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.error").value("请求格式不支持"));
     }
 
     @Test

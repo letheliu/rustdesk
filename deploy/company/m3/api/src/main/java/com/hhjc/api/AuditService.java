@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class AuditService {
+    private static final int MAX_DETAIL = 4096;
     private final JdbcClient jdbc;
 
     public AuditService(JdbcClient jdbc) {
@@ -22,7 +23,7 @@ public class AuditService {
                 .param("a", action).param("r", result)
                 .param("ip", srcIp == null ? "" : srcIp)
                 .param("c", clientId == null ? "" : clientId)
-                .param("detail", detail == null ? "" : detail)
+                .param("detail", detail == null ? "" : (detail.length() > MAX_DETAIL ? detail.substring(0, MAX_DETAIL) : detail))
                 .param("nonce", nonce)
                 .update();
     }
