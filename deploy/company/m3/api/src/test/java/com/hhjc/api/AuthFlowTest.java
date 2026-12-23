@@ -67,6 +67,19 @@ class AuthFlowTest extends ApiTestBase {
     }
 
     @Test
+    void wrongPasswordWhileLockedStillReturns423AndKeepsLock() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            loginPost("alice", "Wrong-Pass!x9", "10.4.0." + i).andExpect(status().isUnauthorized());
+        }
+        loginPost("alice", "Wrong-Pass!x9", "10.4.1.1")
+                .andExpect(status().isLocked())
+                .andExpect(jsonPath("$.error").value(containsString("锁定")));
+        long locked = jdbc.sql("SELECT COUNT(*) FROM employee WHERE username = 'alice' AND locked_until IS NOT NULL")
+                .query(Long.class).single();
+        assertEquals(1L, locked);
+    }
+
+    @Test
     void sameIpLimitedToFiveAttemptsPerMinute() throws Exception {
         for (int i = 0; i < 5; i++) {
             loginPost("nobody" + i, "Wrong-Pass!x9", "10.2.0.1").andExpect(status().isUnauthorized());

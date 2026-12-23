@@ -43,16 +43,16 @@ public class AuthService {
         }
         Employee emp = findByUsername(username);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        if (emp != null && emp.lockedUntil() != null && emp.lockedUntil().isAfter(now)) {
+            long minutes = Math.max(1, Duration.between(now, emp.lockedUntil()).toMinutes() + 1);
+            audit.write(emp.id(), null, "login", "locked", ip, "", "username=" + username, null);
+            throw new ApiException(HttpStatus.LOCKED, "账号已锁定，请 " + minutes + " 分钟后重试");
+        }
         if (emp == null || !encoder.matches(password, emp.passwordHash())) {
             if (emp != null && emp.status() == 1) registerFailure(emp, now);
             audit.write(emp == null ? null : emp.id(), null, "login", "failure", ip, "",
                     "username=" + username, null);
             throw ApiException.unauthorized("账号或密码错误");
-        }
-        if (emp.lockedUntil() != null && emp.lockedUntil().isAfter(now)) {
-            long minutes = Math.max(1, Duration.between(now, emp.lockedUntil()).toMinutes() + 1);
-            audit.write(emp.id(), null, "login", "locked", ip, "", "username=" + username, null);
-            throw new ApiException(HttpStatus.LOCKED, "账号已锁定，请 " + minutes + " 分钟后重试");
         }
         if (emp.status() != 1) {
             audit.write(emp.id(), null, "login", "disabled", ip, "", "username=" + username, null);
