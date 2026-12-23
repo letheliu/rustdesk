@@ -46,6 +46,7 @@ sudo /www/server/nginx/sbin/nginx -s reload -c /www/server/nginx/conf/nginx.conf
 | `HHJC_ALERT_WEBHOOK` | 复用 M1 的 `ALERT_WEBHOOK`（批次 2 才真正发告警） |
 
 轮换 JWT 密钥会让所有已发 access token 立刻失效（上限 12 小时）；**换主密钥会让所有已入库设备密码无法解密**，必须同时重跑 enroll。
+`init-env.sh --force` 会沿用 `.env` 中已有的 `HHJC_DB_PASSWORD`（与主密钥一样不覆盖），只轮换 `HHJC_JWT_SECRET`；若 `.env` 丢失而 `pg-hhjc` 容器仍在，需手动同步密码：`sudo docker exec pg-hhjc psql -U hhjc -d hhjc -c "ALTER USER hhjc PASSWORD '<新密码>'"` 后重启 API。
 
 ## 运维 CLI（管理员工、装机令牌、设备授权）
 
@@ -94,7 +95,7 @@ sudo systemctl start hhjc-backup-db.service      # 立即备份一份
 ls -l /var/backups/rustdesk/hhjc-db-*.sql.gz
 # 恢复（先停服务，恢复后启服务）
 sudo systemctl stop hhjc-api
-gunzip -c /var/backups/rustdesk/hhjc-db-<ts>.sql.gz | sudo docker exec -i pg-hhjc psql -U hhjc -d hhjc
+gunzip -c /var/backups/rustdesk/hhjc-db-<ts>.sql.gz | sudo docker exec -i pg-hhjc psql -U hhjc -d hhjc -v ON_ERROR_STOP=1
 sudo systemctl start hhjc-api
 ```
 

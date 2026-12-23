@@ -9,6 +9,11 @@ else
 fi
 run() { "${SUDO[@]}" "$@"; }
 
+if [[ ! -f ./hhjc-api.jar ]]; then
+  echo "缺少 hhjc-api.jar，请先上传构建产物到 $(pwd)/hhjc-api.jar" >&2
+  exit 1
+fi
+
 if ! java -version 2>&1 | grep -q 'version "17'; then
   echo "安装 openjdk-17-jre-headless ..."
   run apt-get update -qq
