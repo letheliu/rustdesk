@@ -128,4 +128,21 @@ class AbTest extends ApiTestBase {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("个人地址簿未启用"));
     }
+
+    @Test
+    void passwordInsideProfileInfoIsNeverReturned() throws Exception {
+        jdbc.sql("UPDATE address_book_profile SET info_json = '{\"note\":\"x\",\"password\":\"leak-me\"}'"
+                        + " WHERE guid = 'shared-development'")
+                .update();
+        try {
+            mvc.perform(post("/api/ab/shared/profiles").param("current", "1").param("pageSize", "100")
+                            .header("Authorization", bearer(token)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].info.note").value("x"))
+                    .andExpect(jsonPath("$.data[0].info.password").doesNotExist());
+        } finally {
+            jdbc.sql("UPDATE address_book_profile SET info_json = '{}' WHERE guid = 'shared-development'")
+                    .update();
+        }
+    }
 }

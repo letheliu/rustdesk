@@ -170,7 +170,9 @@ public class AbController {
     private Object parseInfo(String json) {
         if (json == null || json.isBlank()) return Map.of();
         try {
-            return mapper.readValue(json, Map.class);
+            Map<?, ?> parsed = mapper.readValue(json, Map.class);
+            parsed.remove("password");
+            return parsed;
         } catch (Exception e) {
             return Map.of();
         }
