@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -144,5 +145,32 @@ class AbTest extends ApiTestBase {
             jdbc.sql("UPDATE address_book_profile SET info_json = '{}' WHERE guid = 'shared-development'")
                     .update();
         }
+    }
+
+    @Test
+    void addressBookReadsAreAudited() throws Exception {
+        jdbc.sql("INSERT INTO address_book_tag(profile_guid, name, color) VALUES ('shared-development','开发',16777215)")
+                .update();
+        mvc.perform(post("/api/ab/shared/profiles").header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/ab/tags/shared-development").header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/ab/peers").param("ab", personalGuid).header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/ab/personal").header("Authorization", bearer(token)))
+                .andExpect(status().isOk());
+
+        assertEquals(1L, auditCount("ab_profiles"));
+        assertEquals(1L, auditCount("ab_tags"));
+        assertEquals(1L, auditCount("ab_peers"));
+        assertEquals(1L, auditCount("ab_personal"));
+        String detail = jdbc.sql("SELECT detail FROM audit_log WHERE action = 'ab_peers' ORDER BY id DESC LIMIT 1")
+                .query(String.class).single();
+        assertTrue(detail.contains("count=0"));
+    }
+
+    private long auditCount(String action) {
+        return jdbc.sql("SELECT COUNT(*) FROM audit_log WHERE action = :a").param("a", action)
+                .query(Long.class).single();
     }
 }
