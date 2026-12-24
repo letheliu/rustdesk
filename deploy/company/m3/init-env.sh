@@ -55,6 +55,7 @@ jwt_secret=$(openssl rand -base64 48 | tr -d '\n')
   printf 'HHJC_JWT_SECRET="%s"\n' "${jwt_secret}"
   printf 'HHJC_MASTER_KEY_FILE="%s"\n' "${master_key_file}"
   printf 'HHJC_ALERT_WEBHOOK="%s"\n' "${webhook}"
+  printf 'HHJC_AUDIT_RETENTION_DAYS="180"\n'
 } > ./.env
 chmod 600 ./.env
 if [[ -n "${prev_db_password}" ]]; then

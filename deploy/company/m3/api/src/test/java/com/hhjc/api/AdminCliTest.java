@@ -212,4 +212,29 @@ class AdminCliTest extends ApiTestBase {
         assertEquals(2, admin("disconnect", "100111222", "abc"));
         assertTrue(output().contains("invalid conn-id: abc"));
     }
+
+    @Test
+    void pruneAuditDeletesOldAuditRowsAndExpiredTokens() throws Exception {
+        jdbc.sql("""
+                INSERT INTO audit_log(action, result, started_at)
+                VALUES ('old', 'success', now() - interval '181 days'), ('new', 'success', now())
+                """).update();
+        jdbc.sql("""
+                INSERT INTO revoked_token(jti, expires_at)
+                VALUES ('old-jti', now() - interval '1 hour'), ('new-jti', now() + interval '1 hour')
+                """).update();
+
+        assertEquals(0, admin("prune-audit"));
+        assertTrue(output().contains("pruned audit_log=1 revoked_token=1"));
+        assertEquals(1L, jdbc.sql("SELECT COUNT(*) FROM audit_log").query(Long.class).single());
+        assertEquals(1L, jdbc.sql("SELECT COUNT(*) FROM revoked_token").query(Long.class).single());
+
+        buf.reset();
+        assertEquals(0, admin("prune-audit", "--days", "365"));
+        assertTrue(output().contains("pruned audit_log=0"));
+
+        buf.reset();
+        assertEquals(2, admin("prune-audit", "--days", "0"));
+        assertTrue(output().contains("error: --days must be a positive integer"));
+    }
 }

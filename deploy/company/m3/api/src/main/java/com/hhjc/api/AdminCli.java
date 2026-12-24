@@ -37,7 +37,7 @@ public final class AdminCli {
     private static final List<String> COMMANDS = List.of(
             "create-employee", "reset-password", "create-enroll-token", "revoke-enroll-tokens",
             "grant", "revoke", "list-devices",
-            "set-strategy", "clear-strategy", "disconnect");
+            "set-strategy", "clear-strategy", "disconnect", "prune-audit");
 
     private AdminCli() {}
 
@@ -95,6 +95,7 @@ public final class AdminCli {
             case "set-strategy": return setStrategy(parsed, out, conn);
             case "clear-strategy": return clearStrategy(parsed, out, conn);
             case "disconnect": return disconnect(parsed, out, conn);
+            case "prune-audit": return pruneAudit(parsed, out, conn);
             default:
                 out.println("error: unknown command " + command);
                 usage(out);
@@ -386,6 +387,31 @@ public final class AdminCli {
         }
     }
 
+    private static int pruneAudit(Parsed parsed, PrintStream out, Connection conn) throws SQLException {
+        int days;
+        try {
+            days = Integer.parseInt(parsed.flag("days", "180"));
+        } catch (NumberFormatException e) {
+            days = 0;
+        }
+        if (days < 1) {
+            out.println("error: --days must be a positive integer");
+            return 2;
+        }
+        int auditDeleted;
+        try (PreparedStatement ps = conn.prepareStatement(
+                "DELETE FROM audit_log WHERE started_at < now() - (? * interval '1 day')")) {
+            ps.setInt(1, days);
+            auditDeleted = ps.executeUpdate();
+        }
+        int revokedDeleted;
+        try (PreparedStatement ps = conn.prepareStatement("DELETE FROM revoked_token WHERE expires_at < now()")) {
+            revokedDeleted = ps.executeUpdate();
+        }
+        out.println("pruned audit_log=" + auditDeleted + " revoked_token=" + revokedDeleted);
+        return 0;
+    }
+
     private static Long lookup(Connection conn, String sql, String value) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, value);
@@ -443,6 +469,7 @@ public final class AdminCli {
         out.println("  set-strategy <rustdesk-id> <key=value> [<key=value> ...]");
         out.println("  clear-strategy <rustdesk-id>");
         out.println("  disconnect <rustdesk-id> [conn-id ...]");
+        out.println("  prune-audit [--days N]");
     }
 
     private static final class Parsed {
