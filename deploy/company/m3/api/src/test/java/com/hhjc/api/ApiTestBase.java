@@ -60,6 +60,8 @@ public abstract class ApiTestBase {
         jdbc.sql("DELETE FROM revoked_token").update();
         jdbc.sql("DELETE FROM audit_log").update();
         jdbc.sql("DELETE FROM heartbeat").update();
+        jdbc.sql("DELETE FROM device_disconnect").update();
+        jdbc.sql("DELETE FROM device_strategy").update();
         jdbc.sql("DELETE FROM address_book_peer").update();
         jdbc.sql("DELETE FROM address_book_tag").update();
         jdbc.sql("DELETE FROM employee_device").update();
