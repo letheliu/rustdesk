@@ -20,6 +20,11 @@ import java.util.Set;
 @RestControllerAdvice
 public class ApiErrorHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiErrorHandler.class);
+    private final AlertService alerts;
+
+    public ApiErrorHandler(AlertService alerts) {
+        this.alerts = alerts;
+    }
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Map<String, String>> api(ApiException e) {
@@ -56,6 +61,7 @@ public class ApiErrorHandler {
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String, String>> other(Exception e) {
         log.error("unhandled api error: {}", e.getClass().getSimpleName());
+        alerts.alert("api5xx:" + e.getClass().getSimpleName(), "API 5xx: " + e.getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", "服务内部错误"));
     }
 }

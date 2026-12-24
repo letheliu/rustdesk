@@ -20,17 +20,28 @@ public class AuditController {
     private final JdbcClient jdbc;
     private final ObjectMapper mapper;
     private final AuditService audit;
+    private final AlertService alerts;
+    private final WorkHours workHours;
 
-    public AuditController(JdbcClient jdbc, ObjectMapper mapper, AuditService audit) {
+    public AuditController(JdbcClient jdbc, ObjectMapper mapper, AuditService audit,
+                           AlertService alerts, WorkHours workHours) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.audit = audit;
+        this.alerts = alerts;
+        this.workHours = workHours;
     }
 
     @PostMapping("/api/audit/conn")
     ResponseEntity<Void> connAudit(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest req) {
         Map<String, Object> b = body == null ? Map.of() : body;
-        writeDevice(b, connAction(b), req);
+        String action = connAction(b);
+        writeDevice(b, action, req);
+        if ("conn:new".equals(action) && workHours.isOffHours()) {
+            String id = idOrUnknown(b);
+            alerts.alert("offhours:" + id,
+                    "非工作时间连接 device=" + id + " src_ip=" + RequestIps.clientIp(req));
+        }
         return ResponseEntity.ok().build();
     }
 
@@ -44,7 +55,11 @@ public class AuditController {
     @PostMapping("/api/audit/alarm")
     ResponseEntity<Void> alarmAudit(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest req) {
         Map<String, Object> b = body == null ? Map.of() : body;
-        writeDevice(b, "alarm:" + asInt(b.get("typ")), req);
+        int typ = asInt(b.get("typ"));
+        writeDevice(b, "alarm:" + typ, req);
+        String id = idOrUnknown(b);
+        alerts.alert("alarm:" + id + ":" + typ,
+                "设备告警 device=" + id + " typ=" + typ + " info=" + truncate(Bodies.str(b, "info"), 200));
         return ResponseEntity.ok().build();
     }
 
@@ -79,6 +94,15 @@ public class AuditController {
         if ("close".equals(action)) return "conn:close";
         if (b.containsKey("note")) return "conn:note";
         return "conn:auth";
+    }
+
+    private static String idOrUnknown(Map<String, Object> b) {
+        String id = Bodies.str(b, "id");
+        return id.isBlank() ? "unknown" : id;
+    }
+
+    private static String truncate(String s, int max) {
+        return s.length() > max ? s.substring(0, max) : s;
     }
 
     private static int asInt(Object v) {

@@ -18,14 +18,16 @@ public class AuthService {
     private final JwtService jwt;
     private final LoginLimiter limiter;
     private final AuditService audit;
+    private final AlertService alerts;
 
     public AuthService(JdbcClient jdbc, PasswordEncoder encoder, JwtService jwt,
-                       LoginLimiter limiter, AuditService audit) {
+                       LoginLimiter limiter, AuditService audit, AlertService alerts) {
         this.jdbc = jdbc;
         this.encoder = encoder;
         this.jwt = jwt;
         this.limiter = limiter;
         this.audit = audit;
+        this.alerts = alerts;
     }
 
     public record Employee(long id, String username, String passwordHash, String displayName, String email,
@@ -39,6 +41,7 @@ public class AuthService {
         if (username.isEmpty() || password.isEmpty()) throw ApiException.badRequest("请输入账号和密码");
         if (!limiter.allow(ip)) {
             audit.write(null, null, "login", "rate_limited", ip, "", "username=" + username, null);
+            alerts.alert("login-rate:" + ip, "登录尝试过于频繁 ip=" + ip + " username=" + username);
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "尝试过于频繁，请 1 分钟后再试");
         }
         Employee emp = findByUsername(username);
@@ -49,7 +52,11 @@ public class AuthService {
             throw new ApiException(HttpStatus.LOCKED, "账号已锁定，请 " + minutes + " 分钟后重试");
         }
         if (emp == null || !encoder.matches(password, emp.passwordHash())) {
-            if (emp != null && emp.status() == 1) registerFailure(emp, now);
+            boolean locked = emp != null && emp.status() == 1 && registerFailure(emp, now);
+            if (locked) {
+                alerts.alert("login-locked:" + username,
+                        "账号 " + username + " 因连续登录失败被锁定 15 分钟 ip=" + ip);
+            }
             audit.write(emp == null ? null : emp.id(), null, "login", "failure", ip, "",
                     "username=" + username, null);
             throw ApiException.unauthorized("账号或密码错误");
@@ -87,8 +94,9 @@ public class AuthService {
                 .query(Long.class).single() > 0;
     }
 
-    private void registerFailure(Employee emp, OffsetDateTime now) {
+    private boolean registerFailure(Employee emp, OffsetDateTime now) {
         int attempts = 1;
+        boolean locked = false;
         if (emp.lastFailedAt() != null && Duration.between(emp.lastFailedAt(), now).toMinutes() < 15) {
             attempts = emp.failedAttempts() + 1;
         }
@@ -96,6 +104,7 @@ public class AuthService {
         if (attempts >= 10) {
             lockedUntil = now.plus(15, ChronoUnit.MINUTES);
             attempts = 0;
+            locked = true;
         }
         jdbc.sql("""
                 UPDATE employee
@@ -104,6 +113,7 @@ public class AuthService {
                 """)
                 .param("a", attempts).param("l", lockedUntil).param("f", now).param("id", emp.id())
                 .update();
+        return locked;
     }
 
     private Employee findByUsername(String username) {
