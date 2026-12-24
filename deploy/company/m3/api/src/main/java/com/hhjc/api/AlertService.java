@@ -92,6 +92,8 @@ public class AlertService {
             if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
                 log.warn("alert webhook returned status {}", resp.statusCode());
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (Exception e) {
             log.warn("alert webhook failed: {}", e.getClass().getSimpleName());
         }
