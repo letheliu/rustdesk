@@ -46,6 +46,7 @@ public abstract class ApiTestBase {
         r.add("hhjc.master-key-file", () -> MASTER_KEY_FILE.toString());
         r.add("hhjc.jwt-secret", () -> JWT_SECRET);
         r.add("hhjc.bcrypt-strength", () -> "4");
+        r.add("hhjc.alert-webhook", () -> "");
     }
 
     @Autowired protected MockMvc mvc;

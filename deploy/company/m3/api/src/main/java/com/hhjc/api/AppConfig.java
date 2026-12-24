@@ -6,10 +6,17 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Clock;
+
 @Configuration
 public class AppConfig {
     @Bean
     public PasswordEncoder passwordEncoder(@Value("${hhjc.bcrypt-strength:12}") int strength) {
         return new BCryptPasswordEncoder(strength);
+    }
+
+    @Bean
+    public Clock clock() {
+        return Clock.systemUTC();
     }
 }
