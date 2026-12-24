@@ -1,5 +1,7 @@
 [Unit]
 Description=HHJC API PostgreSQL backup
+After=docker.service
+Wants=docker.service
 
 [Service]
 Type=oneshot

@@ -14,12 +14,12 @@ if [[ ! -f ./hhjc-api.jar ]]; then
   exit 1
 fi
 
-if ! java -version 2>&1 | grep -q 'version "17'; then
+if ! java -version 2>&1 | grep 'version "17' >/dev/null; then
   echo "安装 openjdk-17-jre-headless ..."
   run apt-get update -qq
   run env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openjdk-17-jre-headless
 fi
-java -version 2>&1 | head -1
+java -version 2>&1 | sed -n '1p'
 
 if ! command -v curl >/dev/null 2>&1; then
   run apt-get update -qq
@@ -41,7 +41,7 @@ set -a; . ./.env; set +a
 : "${HHJC_DB_PASSWORD:?HHJC_DB_PASSWORD 为空}"
 : "${HHJC_PORT:=8080}"
 
-if ! run docker ps -a --format '{{.Names}}' | grep -qx pg-hhjc; then
+if ! run docker ps -a --format '{{.Names}}' | grep -x 'pg-hhjc' >/dev/null; then
   run docker volume create pg-hhjc-data >/dev/null
   run docker run -d --name pg-hhjc --restart unless-stopped \
     -p 127.0.0.1:5433:5432 \
@@ -73,7 +73,7 @@ run systemctl start hhjc-backup-db.timer
 
 ok=0
 for _ in $(seq 1 40); do
-  if curl -fsS "http://127.0.0.1:${HHJC_PORT}/api/ping" 2>/dev/null | grep -q '"ok":true'; then
+  if curl -fsS "http://127.0.0.1:${HHJC_PORT}/api/ping" 2>/dev/null | grep '"ok":true' >/dev/null; then
     ok=1
     break
   fi

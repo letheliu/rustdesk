@@ -110,7 +110,7 @@ sudo -n docker exec pg-hhjc psql -U hhjc -d hhjc -c 'SELECT rustdesk_id, hostnam
 
 ## Known limits（批次 1 有意保留）
 
-- **设备侧端点无鉴权**（heartbeat / sysinfo / sysinfo_ver / audit/conn|file|alarm）：按 1.5.5 客户端现状只能靠 `id+uuid` 自报；真实防线是 SEC-17 出口 IP 限源（配置项已留在 `nginx/hhjc-api.conf`，批次 2 启用）与审计限速。属残余风险。
+- **设备侧端点无鉴权**（heartbeat / sysinfo / sysinfo_ver / audit/conn|file|alarm）：按 1.5.5 客户端现状只能靠 `id+uuid` 自报；真实防线是 SEC-17 出口 IP 限源（配置项已留在 `nginx/hhjc-api.conf`，批次 2 启用）；审计限速尚未实现（批次 2 计划）。属残余风险。
 - 心跳响应恒为 `{}`：`strategy` 下发、`disconnect` 断连指令、`/api/switch-grant` 均在批次 2。
 - `reset-password` 不吊销已发 access token（上限 12 小时）；需要立即失效时重启服务并换 `HHJC_JWT_SECRET`，或等 token 自然过期。
 - 无管理界面：员工、授权、令牌都走 `admin` CLI。
