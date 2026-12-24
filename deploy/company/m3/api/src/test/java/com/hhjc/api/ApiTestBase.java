@@ -53,11 +53,13 @@ public abstract class ApiTestBase {
     @Autowired protected JdbcClient jdbc;
     @Autowired protected ObjectMapper mapper;
     @Autowired protected LoginLimiter loginLimiter;
+    @Autowired protected AuditRateLimiter auditRateLimiter;
     @Autowired protected SecretBox secretBox;
 
     @BeforeEach
     void resetDatabase() {
         loginLimiter.reset();
+        auditRateLimiter.reset();
         jdbc.sql("DELETE FROM revoked_token").update();
         jdbc.sql("DELETE FROM audit_log").update();
         jdbc.sql("DELETE FROM heartbeat").update();

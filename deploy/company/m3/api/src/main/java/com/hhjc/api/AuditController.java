@@ -2,6 +2,7 @@ package com.hhjc.api;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,19 +23,22 @@ public class AuditController {
     private final AuditService audit;
     private final AlertService alerts;
     private final WorkHours workHours;
+    private final AuditRateLimiter rateLimiter;
 
     public AuditController(JdbcClient jdbc, ObjectMapper mapper, AuditService audit,
-                           AlertService alerts, WorkHours workHours) {
+                           AlertService alerts, WorkHours workHours, AuditRateLimiter rateLimiter) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.audit = audit;
         this.alerts = alerts;
         this.workHours = workHours;
+        this.rateLimiter = rateLimiter;
     }
 
     @PostMapping("/api/audit/conn")
     ResponseEntity<Void> connAudit(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest req) {
         Map<String, Object> b = body == null ? Map.of() : body;
+        checkRate(req);
         String action = connAction(b);
         writeDevice(b, action, req);
         if ("conn:new".equals(action) && workHours.isOffHours()) {
@@ -48,6 +52,7 @@ public class AuditController {
     @PostMapping("/api/audit/file")
     ResponseEntity<Void> fileAudit(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest req) {
         Map<String, Object> b = body == null ? Map.of() : body;
+        checkRate(req);
         writeDevice(b, "file:" + (asInt(b.get("type")) == 1 ? "receive" : "send"), req);
         return ResponseEntity.ok().build();
     }
@@ -55,6 +60,7 @@ public class AuditController {
     @PostMapping("/api/audit/alarm")
     ResponseEntity<Void> alarmAudit(@RequestBody(required = false) Map<String, Object> body, HttpServletRequest req) {
         Map<String, Object> b = body == null ? Map.of() : body;
+        checkRate(req);
         int typ = asInt(b.get("typ"));
         writeDevice(b, "alarm:" + typ, req);
         String id = idOrUnknown(b);
@@ -79,6 +85,12 @@ public class AuditController {
         audit.write(p.employeeId(), null, "conn:note", "success", RequestIps.clientIp(req), "",
                 "guid=" + guid + " note=" + note, null);
         return ResponseEntity.ok().build();
+    }
+
+    private void checkRate(HttpServletRequest req) {
+        if (!rateLimiter.allow(RequestIps.clientIp(req))) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "请求过于频繁，请稍后再试");
+        }
     }
 
     private void writeDevice(Map<String, Object> b, String action, HttpServletRequest req) {
