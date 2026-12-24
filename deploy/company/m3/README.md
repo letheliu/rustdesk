@@ -14,6 +14,7 @@
 | `systemd/` | `hhjc-api.service`、`hhjc-backup-db.{service,timer}`（每日 03:47，避开 M1 的 03:17） |
 | `nginx/hhjc-api.conf` | 设备侧 location 片段 + 注释掉的 SEC-17 `allow/deny` |
 | `acceptance-report.md` | M3 批次 1 验收记录 |
+| `acceptance-report-batch2.md` | M3 批次 2 验收记录 |
 
 ## 首次部署（在 gen 上）
 
