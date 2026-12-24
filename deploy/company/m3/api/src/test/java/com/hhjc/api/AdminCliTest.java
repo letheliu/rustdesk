@@ -139,4 +139,77 @@ class AdminCliTest extends ApiTestBase {
         assertTrue(output().contains("error: unknown command nope"));
         assertTrue(output().contains("usage: hhjc-api admin <command>"));
     }
+
+    @Test
+    void setStrategyReplacesOptionsAndRejectsBlockedOptions() throws Exception {
+        long deviceId = createDevice("100111222", "dev-1", "Windows 11", "devuser", "开发机");
+        assertEquals(0, admin("set-strategy", "100111222", "enable-audio=N", "enable-clipboard=Y"));
+        assertTrue(output().contains("strategy set for 100111222 (2 options)"));
+        String json = jdbc.sql("SELECT config_options_json FROM device_strategy WHERE device_id = :d")
+                .param("d", deviceId).query(String.class).single();
+        assertTrue(json.contains("\"enable-audio\":\"N\""));
+        assertTrue(json.contains("\"enable-clipboard\":\"Y\""));
+        assertEquals(1L, jdbc.sql("""
+                SELECT COUNT(*) FROM audit_log
+                WHERE action = 'strategy' AND result = 'success' AND detail = 'set keys=enable-audio,enable-clipboard'
+                """).query(Long.class).single());
+        long firstModified = jdbc.sql("SELECT modified_at FROM device_strategy WHERE device_id = :d")
+                .param("d", deviceId).query(Long.class).single();
+
+        buf.reset();
+        assertEquals(0, admin("set-strategy", "100111222", "enable-audio=Y"));
+        String replaced = jdbc.sql("SELECT config_options_json FROM device_strategy WHERE device_id = :d")
+                .param("d", deviceId).query(String.class).single();
+        assertTrue(replaced.contains("\"enable-audio\":\"Y\""));
+        assertFalse(replaced.contains("enable-clipboard"));
+        long secondModified = jdbc.sql("SELECT modified_at FROM device_strategy WHERE device_id = :d")
+                .param("d", deviceId).query(Long.class).single();
+        assertTrue(secondModified > firstModified);
+
+        buf.reset();
+        assertEquals(2, admin("set-strategy", "100111222", "key=abc"));
+        assertTrue(output().contains("option is blocked by client: key"));
+        assertEquals(1L, jdbc.sql("SELECT COUNT(*) FROM device_strategy").query(Long.class).single());
+
+        buf.reset();
+        assertEquals(1, admin("set-strategy", "999888777", "enable-audio=N"));
+        assertTrue(output().contains("error: no such device: 999888777"));
+    }
+
+    @Test
+    void clearStrategyRemovesRowAndWritesClearedAudit() throws Exception {
+        createDevice("100111222", "dev-1", "Windows 11", "devuser", "开发机");
+        assertEquals(0, admin("set-strategy", "100111222", "enable-audio=N"));
+        buf.reset();
+        assertEquals(0, admin("clear-strategy", "100111222"));
+        assertTrue(output().contains("strategy cleared for 100111222"));
+        assertEquals(0L, jdbc.sql("SELECT COUNT(*) FROM device_strategy").query(Long.class).single());
+        assertEquals(1L, jdbc.sql("""
+                SELECT COUNT(*) FROM audit_log WHERE action = 'strategy' AND result = 'cleared' AND detail = 'cleared'
+                """).query(Long.class).single());
+    }
+
+    @Test
+    void disconnectQueuesExplicitOrHeartbeatConnIds() throws Exception {
+        long deviceId = createDevice("100111222", "dev-1", "Windows 11", "devuser", "开发机");
+
+        assertEquals(0, admin("disconnect", "100111222", "7"));
+        assertTrue(output().contains("disconnect queued for 100111222 conns=7"));
+
+        jdbc.sql("INSERT INTO heartbeat(device_id, last_seen_at, conns, conn_ids_json) VALUES (:d, now(), 2, '[101,102]')")
+                .param("d", deviceId).update();
+        buf.reset();
+        assertEquals(0, admin("disconnect", "100111222"));
+        assertTrue(output().contains("disconnect queued for 100111222 conns=101,102"));
+        assertEquals(3L, jdbc.sql("SELECT COUNT(*) FROM device_disconnect").query(Long.class).single());
+
+        jdbc.sql("UPDATE heartbeat SET conn_ids_json = '[]' WHERE device_id = :d").param("d", deviceId).update();
+        buf.reset();
+        assertEquals(1, admin("disconnect", "100111222"));
+        assertTrue(output().contains("no active connections"));
+
+        buf.reset();
+        assertEquals(2, admin("disconnect", "100111222", "abc"));
+        assertTrue(output().contains("invalid conn-id: abc"));
+    }
 }

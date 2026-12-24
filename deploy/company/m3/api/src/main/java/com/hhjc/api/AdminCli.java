@@ -1,5 +1,6 @@
 package com.hhjc.api;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.io.BufferedReader;
@@ -20,12 +21,23 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 public final class AdminCli {
     private static final int BCRYPT_STRENGTH = 12;
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Set<String> BLOCKED_OPTIONS = Set.of(
+            "custom-rendezvous-server", "rendezvous-servers", "api-server", "relay-server", "key",
+            "ice-servers", "allow-insecure-tls-fallback", "allow-websocket", "websocket-port", "2fa", "bot",
+            "preset-address-book-password", "enable-trusted-devices", "trusted-device-expiration-days",
+            "preset-address-book-name", "preset-address-book-tag", "preset-address-book-alias",
+            "preset-address-book-note", "preset-device-name", "preset-device-username", "preset-note",
+            "windows-service-video-save-directory", "stop-service", "reg_recovery");
     private static final List<String> COMMANDS = List.of(
             "create-employee", "reset-password", "create-enroll-token", "revoke-enroll-tokens",
-            "grant", "revoke", "list-devices");
+            "grant", "revoke", "list-devices",
+            "set-strategy", "clear-strategy", "disconnect");
 
     private AdminCli() {}
 
@@ -80,6 +92,9 @@ public final class AdminCli {
             case "grant": return grantOrRevoke(parsed, out, conn, false);
             case "revoke": return grantOrRevoke(parsed, out, conn, true);
             case "list-devices": return listDevices(parsed, out, conn);
+            case "set-strategy": return setStrategy(parsed, out, conn);
+            case "clear-strategy": return clearStrategy(parsed, out, conn);
+            case "disconnect": return disconnect(parsed, out, conn);
             default:
                 out.println("error: unknown command " + command);
                 usage(out);
@@ -223,6 +238,154 @@ public final class AdminCli {
         return 0;
     }
 
+    private static int setStrategy(Parsed parsed, PrintStream out, Connection conn) throws SQLException {
+        String rustdeskId = parsed.positional(0);
+        if (rustdeskId.isEmpty() || parsed.positional.size() < 2) {
+            out.println("error: usage: set-strategy <rustdesk-id> <key=value> [...]");
+            return 2;
+        }
+        Map<String, String> options = new LinkedHashMap<>();
+        for (int i = 1; i < parsed.positional.size(); i++) {
+            String pair = parsed.positional.get(i);
+            int eq = pair.indexOf('=');
+            if (eq <= 0) {
+                out.println("error: expected key=value: " + pair);
+                return 2;
+            }
+            String key = pair.substring(0, eq);
+            if (BLOCKED_OPTIONS.contains(key)) {
+                out.println("error: option is blocked by client: " + key);
+                return 2;
+            }
+            options.put(key, pair.substring(eq + 1));
+        }
+        Long deviceId = lookup(conn, "SELECT id FROM device WHERE rustdesk_id = ?", rustdeskId);
+        if (deviceId == null) {
+            out.println("error: no such device: " + rustdeskId);
+            return 1;
+        }
+        long modifiedAt = System.currentTimeMillis();
+        try (PreparedStatement ps = conn.prepareStatement("SELECT modified_at FROM device_strategy WHERE device_id = ?")) {
+            ps.setLong(1, deviceId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) modifiedAt = Math.max(modifiedAt, rs.getLong(1) + 1);
+            }
+        }
+        String json;
+        try {
+            json = JSON.writeValueAsString(options);
+        } catch (Exception e) {
+            out.println("error: " + e.getMessage());
+            return 1;
+        }
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO device_strategy(device_id, config_options_json, modified_at) VALUES (?,?,?)
+                ON CONFLICT (device_id) DO UPDATE SET
+                    config_options_json = EXCLUDED.config_options_json, modified_at = EXCLUDED.modified_at
+                """)) {
+            ps.setLong(1, deviceId);
+            ps.setString(2, json);
+            ps.setLong(3, modifiedAt);
+            ps.executeUpdate();
+        }
+        String keys = options.keySet().stream().sorted().collect(Collectors.joining(","));
+        audit(conn, deviceId, "strategy", "success", "set keys=" + keys);
+        out.println("strategy set for " + rustdeskId + " (" + options.size() + " options)");
+        return 0;
+    }
+
+    private static int clearStrategy(Parsed parsed, PrintStream out, Connection conn) throws SQLException {
+        String rustdeskId = parsed.positional(0);
+        if (rustdeskId.isEmpty()) {
+            out.println("error: rustdesk-id required");
+            return 2;
+        }
+        Long deviceId = lookup(conn, "SELECT id FROM device WHERE rustdesk_id = ?", rustdeskId);
+        if (deviceId == null) {
+            out.println("error: no such device: " + rustdeskId);
+            return 1;
+        }
+        try (PreparedStatement ps = conn.prepareStatement("DELETE FROM device_strategy WHERE device_id = ?")) {
+            ps.setLong(1, deviceId);
+            ps.executeUpdate();
+        }
+        audit(conn, deviceId, "strategy", "cleared", "cleared");
+        out.println("strategy cleared for " + rustdeskId);
+        return 0;
+    }
+
+    private static int disconnect(Parsed parsed, PrintStream out, Connection conn) throws SQLException {
+        String rustdeskId = parsed.positional(0);
+        if (rustdeskId.isEmpty()) {
+            out.println("error: rustdesk-id required");
+            return 2;
+        }
+        Long deviceId = lookup(conn, "SELECT id FROM device WHERE rustdesk_id = ?", rustdeskId);
+        if (deviceId == null) {
+            out.println("error: no such device: " + rustdeskId);
+            return 1;
+        }
+        List<Integer> connIds = new ArrayList<>();
+        if (parsed.positional.size() > 1) {
+            for (int i = 1; i < parsed.positional.size(); i++) {
+                try {
+                    connIds.add(Integer.parseInt(parsed.positional.get(i)));
+                } catch (NumberFormatException e) {
+                    out.println("error: invalid conn-id: " + parsed.positional.get(i));
+                    return 2;
+                }
+            }
+        } else {
+            connIds.addAll(currentConnIds(conn, deviceId));
+        }
+        if (connIds.isEmpty()) {
+            out.println("error: no active connections for " + rustdeskId);
+            return 1;
+        }
+        try (PreparedStatement ps = conn.prepareStatement("INSERT INTO device_disconnect(device_id, conn_id) VALUES (?,?)")) {
+            for (int connId : connIds) {
+                ps.setLong(1, deviceId);
+                ps.setInt(2, connId);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+        String ids = connIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+        out.println("disconnect queued for " + rustdeskId + " conns=" + ids);
+        return 0;
+    }
+
+    private static List<Integer> currentConnIds(Connection conn, long deviceId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT conn_ids_json FROM heartbeat WHERE device_id = ?")) {
+            ps.setLong(1, deviceId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) return List.of();
+                try {
+                    List<?> parsed = JSON.readValue(rs.getString(1), List.class);
+                    List<Integer> out = new ArrayList<>();
+                    for (Object v : parsed) {
+                        if (v instanceof Number n) out.add(n.intValue());
+                    }
+                    return out;
+                } catch (Exception e) {
+                    return List.of();
+                }
+            }
+        }
+    }
+
+    private static void audit(Connection conn, long deviceId, String action, String result, String detail)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO audit_log(device_id, action, result, detail) VALUES (?,?,?,?)")) {
+            ps.setLong(1, deviceId);
+            ps.setString(2, action);
+            ps.setString(3, result);
+            ps.setString(4, detail);
+            ps.executeUpdate();
+        }
+    }
+
     private static Long lookup(Connection conn, String sql, String value) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, value);
@@ -277,6 +440,9 @@ public final class AdminCli {
         out.println("  grant <username> <rustdesk-id>");
         out.println("  revoke <username> <rustdesk-id>");
         out.println("  list-devices <username>");
+        out.println("  set-strategy <rustdesk-id> <key=value> [<key=value> ...]");
+        out.println("  clear-strategy <rustdesk-id>");
+        out.println("  disconnect <rustdesk-id> [conn-id ...]");
     }
 
     private static final class Parsed {
